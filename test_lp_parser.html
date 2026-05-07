@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Test LP Parsing</title>
+</head>
+<body>
+    <h1>Test LP Parsing</h1>
+    <textarea id="lpInput" rows="20" cols="80">
+Minimize
+  obj: CMAX
+Subject To
+  PREC1: X11 - X12 <= -3.0
+  PREC2: - X21 + X22 <= -4.0
+  MKSP1: - CMAX + X12 <= -2.0
+  MKSP2: - CMAX + X21 <= -1.0
+  DISJ1A: X11 - X21 + 100.0 Z121 <= 97.0
+  DISJ1B: - X11 + X21 - 100.0 Z121 <= -1.0
+  DISJ2A: X12 - X22 + 100.0 Z122 <= 98.0
+  DISJ2B: - X12 + X22 - 100.0 Z122 <= -4.0
+Bounds
+  0 <= Z121 <= 1
+  0 <= Z122 <= 1
+  CMAX >= 0
+  X11 >= 0
+  X12 >= 0
+  X21 >= 0
+  X22 >= 0
+Binaries
+  Z121 Z122
+End
+    </textarea>
+    <br>
+    <button onclick="parseLp()">Parse LP</button>
+    <br><br>
+    <h2>Generated JSON:</h2>
+    <textarea id="jsonOutput" rows="20" cols="80"></textarea>
+
+    <script>
+        function parseExpression(expr) {
+            const terms = {};
+            const parts = expr.replace(/([+\-])/g, " $1").trim().split(/\s+/);
+            
+            let currentSign = 1;
+            for (const part of parts) {
+                if (part === "+") {
+                    currentSign = 1;
+                } else if (part === "-") {
+                    currentSign = -1;
+                } else if (part) {
+                    const match = part.match(/^([\d.]+)\s*([a-zA-Z_]\w*)$|^([a-zA-Z_]\w*)$/);
+                    if (match) {
+                        const coeff = match[1] ? parseFloat(match[1]) : 1;
+                        const varName = match[2] || match[3];
+                        terms[varName] = (terms[varName] || 0) + currentSign * coeff;
+                    }
+                }
+            }
+            return terms;
+        }
+
+        function parseConstraintPart(part, constraint) {
+            if (part.includes("<=") || part.includes(">=") || part.includes("=")) {
+                let senseSymbol = "<=";
+                let rhsStr = "";
+                
+                if (part.includes("<=")) {
+                    [part, rhsStr] = part.split("<=");
+                    senseSymbol = "<=";
+                } else if (part.includes(">=")) {
+                    [part, rhsStr] = part.split(">=");
+                    senseSymbol = ">=";
+                } else if (part.includes("=")) {
+                    const idx = part.indexOf("=");
+                    if (part[idx - 1] !== "<" && part[idx - 1] !== ">") {
+                        [part, rhsStr] = part.split("=");
+                        senseSymbol = "==";
+                    }
+                }
+                
+                constraint.sense = senseSymbol;
+                constraint.rhs = parseFloat(rhsStr.trim());
+            }
+            
+            const terms = parseExpression(part);
+            Object.assign(constraint.coefficients, terms);
+        }
+
+        function parseBounds(line, variableBounds) {
+            const parts = line.split(/\s+/).filter(p => p);
+            if (parts.length >= 2) {
+                let varName = "";
+                let lb = null;
+                let ub = null;
+                
+                if (parts.includes("<=")) {
+                    const idx = parts.indexOf("<=");
+                    if (idx === 1) {
+                        lb = parseFloat(parts[0]);
+                        varName = parts[2];
+                        if (parts.length > 3 && parts[3] === "<=") {
+                            ub = parseFloat(parts[4]);
+                        }
+                    } else if (idx === 0) {
+                        varName = parts[1];
+                        ub = parseFloat(parts[2]);
+                    }
+                } else if (parts.includes(">=")) {
+                    const idx = parts.indexOf(">=");
+                    if (idx === 0) {
+                        varName = parts[1];
+                        lb = parseFloat(parts[2]);
+                    }
+                } else if (parts[0].toLowerCase() === "inf") {
+                    varName = parts[1];
+                    ub = null;
+                } else if (parts[1].toLowerCase() === "inf") {
+                    varName = parts[0];
+                    lb = null;
+                } else {
+                    // Assume it's just a variable name with default bounds
+                    varName = parts[0];
+                }
+                
+                if (varName) {
+                    if (!variableBounds[varName]) {
+                        variableBounds[varName] = { lb: null, ub: null };
+                    }
+                    if (lb !== null) variableBounds[varName].lb = lb;
+                    if (ub !== null) variableBounds[varName].ub = ub;
+                }
+            }
+        }
+
+        function parseLpToJson(lpContent) {
+            const lines = lpContent.split("\n").map(line => line.trim()).filter(line => line && !line.startsWith("#"));
+            
+            let sense = "maximize";
+            const objective = {};
+            const constraints = [];
+            const variables = [];
+            const variableBounds = {};
+            const integerVars = new Set();
+            const binaryVars = new Set();
+            
+            let section = "";
+            let currentConstraint = null;
+            
+            for (const line of lines) {
+                if (line.startsWith("Maximize") || line.startsWith("maximize")) {
+                    sense = "maximize";
+                    section = "objective";
+                } else if (line.startsWith("Minimize") || line.startsWith("minimize")) {
+                    sense = "minimize";
+                    section = "objective";
+                } else if (line.startsWith("Subject To") || line.startsWith("subject to")) {
+                    section = "constraints";
+                } else if (line.startsWith("Bounds") || line.startsWith("bounds")) {
+                    section = "bounds";
+                } else if (line.startsWith("Generals") || line.startsWith("generals")) {
+                    section = "generals";
+                } else if (line.startsWith("Binaries") || line.startsWith("binaries")) {
+                    section = "binaries";
+                } else if (line.startsWith("End") || line.startsWith("end")) {
+                    break;
+                } else if (section === "objective") {
+                    const match = line.match(/^\s*(\w+)\s*:\s*(.+)/);
+                    if (match) {
+                        const expr = match[2];
+                        const terms = parseExpression(expr);
+                        Object.assign(objective, terms);
+                    }
+                } else if (section === "constraints") {
+                    if (line.includes(":") && !line.includes("<=") && !line.includes(">=") && !line.includes("=")) {
+                        if (currentConstraint) {
+                            constraints.push(currentConstraint);
+                        }
+                        const [name, rest] = line.split(":");
+                        currentConstraint = {
+                            name: name.trim(),
+                            coefficients: {},
+                            sense: "<=",
+                            rhs: 0
+                        };
+                        if (rest) {
+                            parseConstraintPart(rest.trim(), currentConstraint);
+                        }
+                    } else if (currentConstraint) {
+                        parseConstraintPart(line, currentConstraint);
+                    }
+                } else if (section === "bounds") {
+                    parseBounds(line, variableBounds);
+                } else if (section === "generals") {
+                    const vars = line.trim().split(/\s+/);
+                    vars.forEach(v => integerVars.add(v));
+                } else if (section === "binaries") {
+                    const vars = line.trim().split(/\s+/);
+                    vars.forEach(v => binaryVars.add(v));
+                }
+            }
+            
+            if (currentConstraint) {
+                constraints.push(currentConstraint);
+            }
+            
+            const allVars = new Set();
+            Object.keys(objective).forEach(v => allVars.add(v));
+            constraints.forEach(c => Object.keys(c.coefficients).forEach(v => allVars.add(v)));
+            
+            allVars.forEach(name => {
+                const bounds = variableBounds[name] || { lb: null, ub: null };
+                let type = "continuous";
+                if (binaryVars.has(name)) {
+                    type = "binary";
+                } else if (integerVars.has(name)) {
+                    type = "integer";
+                }
+                variables.push({
+                    name,
+                    type,
+                    lower_bound: bounds.lb,
+                    upper_bound: bounds.ub
+                });
+            });
+            
+            return {
+                objective: { sense, coefficients: objective },
+                variables,
+                constraints
+            };
+        }
+
+        function parseLp() {
+            const lpContent = document.getElementById('lpInput').value;
+            try {
+                const jsonModel = parseLpToJson(lpContent);
+                document.getElementById('jsonOutput').value = JSON.stringify(jsonModel, null, 2);
+                console.log("Parsed successfully:", jsonModel);
+            } catch (error) {
+                console.error("Parse error:", error);
+                document.getElementById('jsonOutput').value = "Error: " + error.message;
+            }
+        }
+    </script>
+</body>
+</html>

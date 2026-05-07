@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Test Frontend MPS Parsing</title>
+</head>
+<body>
+    <h1>Test MPS Parsing</h1>
+    <textarea id="mpsInput" rows="20" cols="80">
+NAME        APS_Example 
+ OBJSENSE 
+   MIN 
+ ROWS 
+  N  OBJ 
+  L  PREC1 
+  L  PREC2 
+  L  MKSP1 
+  L  MKSP2 
+  L  DISJ1A 
+  L  DISJ1B 
+  L  DISJ2A 
+  L  DISJ2B 
+ COLUMNS 
+     MARK0000  'MARKER'                 'INTORG' 
+     Z121      DISJ1A    100.0 
+     Z121      DISJ1B    -100.0 
+     Z122      DISJ2A    100.0 
+     Z122      DISJ2B    -100.0 
+     MARK0001  'MARKER'                 'INTEND' 
+     CMAX      OBJ       1.0 
+     CMAX      MKSP1     -1.0 
+     CMAX      MKSP2     -1.0 
+     X11       PREC1     1.0 
+     X11       DISJ1A    1.0 
+     X11       DISJ1B    -1.0 
+     X12       PREC1     -1.0 
+     X12       MKSP1     1.0 
+     X12       DISJ2A    1.0 
+     X12       DISJ2B    -1.0 
+     X21       PREC2     -1.0 
+     X21       MKSP2     1.0 
+     X21       DISJ1A    -1.0 
+     X21       DISJ1B    1.0 
+     X22       PREC2     1.0 
+     X22       DISJ2A    -1.0 
+     X22       DISJ2B    1.0 
+ RHS 
+     RHS1      PREC1     -3.0 
+     RHS1      PREC2     -4.0 
+     RHS1      MKSP1     -2.0 
+     RHS1      MKSP2     -1.0 
+     RHS1      DISJ1A    97.0 
+     RHS1      DISJ1B    -1.0 
+     RHS1      DISJ2A    98.0 
+     RHS1      DISJ2B    -4.0 
+ BOUNDS 
+  BV BND1      Z121 
+  BV BND1      Z122 
+ ENDATA
+    </textarea>
+    <br>
+    <button onclick="parseMps()">Parse MPS</button>
+    <br><br>
+    <h2>Generated JSON:</h2>
+    <textarea id="jsonOutput" rows="20" cols="80"></textarea>
+
+    <script>
+        function parseMpsToJson(mpsContent) {
+            const lines = mpsContent.split("\n").map(line => line.trim()).filter(line => line && !line.startsWith("*"));
+            
+            let sense = "minimize";
+            const objective = {};
+            const constraints = {};
+            const variableBounds = {};
+            
+            let section = "";
+            let objectiveRowName = null;
+            
+            for (let i = 0; i < lines.length; i++) {
+                const line = lines[i];
+                
+                if (line.startsWith("NAME")) {
+                    continue;
+                } else if (line.startsWith("OBJSENSE")) {
+                    section = "objsense";
+                } else if (line.startsWith("ROWS")) {
+                    section = "rows";
+                } else if (line.startsWith("COLUMNS")) {
+                    section = "columns";
+                } else if (line.startsWith("RHS")) {
+                    section = "rhs";
+                } else if (line.startsWith("BOUNDS")) {
+                    section = "bounds";
+                } else if (line.startsWith("ENDATA")) {
+                    break;
+                } else if (section === "objsense") {
+                    const parts = line.split(/\s+/).filter(p => p);
+                    if (parts.length > 0) {
+                        if (parts[0].toUpperCase() === "MAX" || parts[0].toUpperCase() === "MAXIMIZE") {
+                            sense = "maximize";
+                        } else if (parts[0].toUpperCase() === "MIN" || parts[0].toUpperCase() === "MINIMIZE") {
+                            sense = "minimize";
+                        }
+                    }
+                } else if (section === "rows") {
+                    const parts = line.split(/\s+/).filter(p => p);
+                    if (parts.length >= 2) {
+                        const rowType = parts[0];
+                        const rowName = parts[1];
+                        
+                        if (rowType === "N") {
+                            sense = "minimize";
+                            objectiveRowName = rowName;
+                        } else if (rowType === "MAX") {
+                            sense = "maximize";
+                            objectiveRowName = rowName;
+                        } else if (rowType === "E") {
+                            constraints[rowName] = { coefficients: {}, sense: "==", rhs: 0 };
+                        } else if (rowType === "L") {
+                            constraints[rowName] = { coefficients: {}, sense: "<=", rhs: 0 };
+                        } else if (rowType === "G") {
+                            constraints[rowName] = { coefficients: {}, sense: ">=", rhs: 0 };
+                        }
+                    }
+                } else if (section === "columns") {
+                    const parts = line.split(/\s+/).filter(p => p);
+                    if (parts.length >= 3) {
+                        const varName = parts[0];
+                        if (varName.startsWith("MARK") || varName.startsWith("MARKER")) {
+                            continue;
+                        }
+                        for (let j = 1; j < parts.length; j += 2) {
+                            const rowName = parts[j];
+                            if (rowName === "'MARKER'" || rowName.startsWith("MARK")) {
+                                continue;
+                            }
+                            const value = parseFloat(parts[j + 1]);
+                            
+                            if (rowName === objectiveRowName || rowName === "OBJ") {
+                                objective[varName] = (objective[varName] || 0) + value;
+                            } else if (constraints[rowName]) {
+                                constraints[rowName].coefficients[varName] = (constraints[rowName].coefficients[varName] || 0) + value;
+                            }
+                        }
+                    }
+                } else if (section === "rhs") {
+                    const parts = line.split(/\s+/).filter(p => p);
+                    if (parts.length >= 3) {
+                        for (let j = 1; j < parts.length; j += 2) {
+                            const rowName = parts[j];
+                            const value = parseFloat(parts[j + 1]);
+                            if (constraints[rowName]) {
+                                constraints[rowName].rhs = value;
+                            }
+                        }
+                    }
+                } else if (section === "bounds") {
+                    const parts = line.split(/\s+/).filter(p => p);
+                    if (parts.length >= 3) {
+                        const boundType = parts[0];
+                        const varName = parts[1];
+                        const value = parts.length > 2 ? parseFloat(parts[2]) : null;
+                        
+                        if (!variableBounds[varName]) {
+                            variableBounds[varName] = { lb: 0, ub: null, type: "continuous" };
+                        }
+                        
+                        if (boundType === "LO") {
+                            variableBounds[varName].lb = value;
+                        } else if (boundType === "UP") {
+                            variableBounds[varName].ub = value;
+                        } else if (boundType === "FX") {
+                            variableBounds[varName].lb = value;
+                            variableBounds[varName].ub = value;
+                        } else if (boundType === "FR") {
+                            variableBounds[varName].lb = null;
+                            variableBounds[varName].ub = null;
+                        } else if (boundType === "MI") {
+                            variableBounds[varName].lb = null;
+                        } else if (boundType === "PL") {
+                            variableBounds[varName].ub = null;
+                        } else if (boundType === "BV") {
+                            variableBounds[varName].lb = 0;
+                            variableBounds[varName].ub = 1;
+                            variableBounds[varName].type = "binary";
+                        } else if (boundType === "LI") {
+                            variableBounds[varName].type = "integer";
+                        }
+                    }
+                }
+            }
+            
+            const allVars = new Set();
+            Object.keys(objective).forEach(v => allVars.add(v));
+            Object.values(constraints).forEach(c => Object.keys(c.coefficients).forEach(v => allVars.add(v)));
+            
+            const variables = Array.from(allVars).map(name => {
+                const bounds = variableBounds[name] || { lb: 0, ub: null, type: "continuous" };
+                return {
+                    name,
+                    type: bounds.type,
+                    lower_bound: bounds.lb,
+                    upper_bound: bounds.ub
+                };
+            });
+            
+            const constraintsArray = Object.entries(constraints).map(([name, c]) => ({
+                name,
+                coefficients: c.coefficients,
+                sense: c.sense,
+                rhs: c.rhs
+            }));
+            
+            return {
+                objective: { sense, coefficients: objective },
+                variables,
+                constraints: constraintsArray
+            };
+        }
+
+        function parseMps() {
+            const mpsContent = document.getElementById('mpsInput').value;
+            const jsonModel = parseMpsToJson(mpsContent);
+            document.getElementById('jsonOutput').value = JSON.stringify(jsonModel, null, 2);
+            
+            // Check if binary variables are correctly identified
+            const hasBinary = jsonModel.variables.some(v => v.type === "binary");
+            console.log("Has binary variables:", hasBinary);
+            console.log("Variables:", jsonModel.variables);
+        }
+    </script>
+</body>
+</html>

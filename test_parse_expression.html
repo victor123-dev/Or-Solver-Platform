@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Test Parse Expression</title>
+</head>
+<body>
+    <h1>Test Parse Expression</h1>
+    <button onclick="testParse()">Test Parse Expression</button>
+    <pre id="output"></pre>
+
+    <script>
+        function parseExpression(expr) {
+            const terms = {};
+            const parts = expr.replace(/([+\-])/g, " $1").trim().split(/\s+/);
+            
+            let currentSign = 1;
+            for (const part of parts) {
+                if (part === "+") {
+                    currentSign = 1;
+                } else if (part === "-") {
+                    currentSign = -1;
+                } else if (part) {
+                    const match = part.match(/^([\d.]+)\s*([a-zA-Z_]\w*)$|^([a-zA-Z_]\w*)$/);
+                    console.log("Part:", part, "Match:", match);
+                    if (match) {
+                        const coeff = match[1] ? parseFloat(match[1]) : 1;
+                        const varName = match[2] || match[3];
+                        terms[varName] = (terms[varName] || 0) + currentSign * coeff;
+                    }
+                }
+            }
+            return terms;
+        }
+
+        function testParse() {
+            const testExpr = "X11 - X21 + 100.0 Z121";
+            const result = parseExpression(testExpr);
+            document.getElementById('output').textContent = JSON.stringify(result, null, 2);
+            console.log("Result:", result);
+        }
+    </script>
+</body>
+</html>

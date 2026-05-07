@@ -1,0 +1,130 @@
+{
+  "objective": {
+    "sense": "minimize",
+    "coefficients": {
+      "CMAX": 1.0
+    }
+  },
+  "variables": [
+    {
+      "name": "Z121",
+      "type": "binary",
+      "lower_bound": 0,
+      "upper_bound": 1
+    },
+    {
+      "name": "Z122", 
+      "type": "binary",
+      "lower_bound": 0,
+      "upper_bound": 1
+    },
+    {
+      "name": "CMAX",
+      "type": "continuous", 
+      "lower_bound": 0,
+      "upper_bound": null
+    },
+    {
+      "name": "X11",
+      "type": "continuous",
+      "lower_bound": 0,
+      "upper_bound": null
+    },
+    {
+      "name": "X12",
+      "type": "continuous",
+      "lower_bound": 0,
+      "upper_bound": null
+    },
+    {
+      "name": "X21",
+      "type": "continuous",
+      "lower_bound": 0,
+      "upper_bound": null
+    },
+    {
+      "name": "X22",
+      "type": "continuous",
+      "lower_bound": 0,
+      "upper_bound": null
+    }
+  ],
+  "constraints": [
+    {
+      "name": "PREC1",
+      "coefficients": {
+        "X11": 1.0,
+        "X12": -1.0
+      },
+      "sense": "<=",
+      "rhs": -3.0
+    },
+    {
+      "name": "PREC2", 
+      "coefficients": {
+        "X21": -1.0,
+        "X22": 1.0
+      },
+      "sense": "<=",
+      "rhs": -4.0
+    },
+    {
+      "name": "MKSP1",
+      "coefficients": {
+        "X12": 1.0,
+        "CMAX": -1.0
+      },
+      "sense": "<=",
+      "rhs": -2.0
+    },
+    {
+      "name": "MKSP2",
+      "coefficients": {
+        "X21": 1.0,
+        "CMAX": -1.0
+      },
+      "sense": "<=",
+      "rhs": -1.0
+    },
+    {
+      "name": "DISJ1A",
+      "coefficients": {
+        "Z121": 100.0,
+        "X11": 1.0,
+        "X21": -1.0
+      },
+      "sense": "<=",
+      "rhs": 97.0
+    },
+    {
+      "name": "DISJ1B",
+      "coefficients": {
+        "Z121": -100.0,
+        "X11": -1.0,
+        "X21": 1.0
+      },
+      "sense": "<=",
+      "rhs": -1.0
+    },
+    {
+      "name": "DISJ2A",
+      "coefficients": {
+        "Z122": 100.0,
+        "X12": 1.0,
+        "X22": -1.0
+      },
+      "sense": "<=",
+      "rhs": 98.0
+    },
+    {
+      "name": "DISJ2B",
+      "coefficients": {
+        "Z122": -100.0,
+        "X12": -1.0,
+        "X22": 1.0
+      },
+      "sense": "<=",
+      "rhs": -4.0
+    }
+  ]
+}
