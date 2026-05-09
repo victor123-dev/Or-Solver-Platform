@@ -43,9 +43,7 @@ import { Button } from "./ui/button";
 
 const menuItems = [
   { icon: LayoutDashboard, label: "控制台", path: "/" },
-  { icon: FileCode2, label: "模型输入", path: "/model" },
-  { icon: SlidersHorizontal, label: "参数调优", path: "/parameters" },
-  { icon: Play, label: "提交求解", path: "/solve" },
+  { icon: Play, label: "建模求解", path: "/solve" },
   { icon: ListTodo, label: "任务管理", path: "/tasks" },
   { icon: BookOpen, label: "经典示例", path: "/examples" },
   { icon: Cpu, label: "求解器管理", path: "/solvers" },
@@ -76,62 +74,7 @@ export default function DashboardLayout({
     return <DashboardLayoutSkeleton />;
   }
 
-  if (!user) {
-    const handleTestLogin = () => {
-      fetch(`/api/auth/test-login`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        credentials: "include",
-      })
-      .then(response => {
-        if (!response.ok) {
-          throw new Error(`HTTP error! status: ${response.status}`);
-        }
-        return response.json();
-      })
-      .then(data => {
-        if (data.access_token) {
-          localStorage.setItem("access_token", data.access_token);
-          alert("登录成功，即将刷新页面...");
-          window.location.reload();
-        } else {
-          alert("登录失败：未收到访问令牌");
-        }
-      })
-      .catch(err => {
-        alert("登录失败：" + err.message);
-      });
-    };
-
-    return (
-      <div className="flex items-center justify-center min-h-screen bg-background">
-        <div className="flex flex-col items-center gap-8 p-8 max-w-md w-full">
-          <div className="flex flex-col items-center gap-4">
-            <div className="flex items-center gap-3 mb-2">
-              <div className="h-10 w-10 rounded-lg bg-primary/20 flex items-center justify-center glow-primary">
-                <Cpu className="h-5 w-5 text-primary" />
-              </div>
-              <span className="text-xl font-semibold tracking-tight">OR Solver</span>
-            </div>
-            <h1 className="text-2xl font-semibold tracking-tight text-center">
-              登录以继续
-            </h1>
-            <p className="text-sm text-muted-foreground text-center max-w-sm">
-              访问OR求解器平台需要身份验证，请登录后使用全部功能。
-            </p>
-          </div>
-          <button
-            onClick={handleTestLogin}
-            className="w-full shadow-lg hover:shadow-xl transition-all px-4 py-3 bg-primary text-primary-foreground rounded-lg hover:opacity-90"
-          >
-            测试登录
-          </button>
-        </div>
-      </div>
-    );
-  }
+  // Authentication-free mode: always render the app directly
 
   return (
     <SidebarProvider

@@ -24,13 +24,13 @@ export default function Home() {
   const { data: tasks } = useQuery({
     queryKey: ["tasks"],
     queryFn: taskApi.list,
-    enabled: !!user,
+    enabled: true,
   });
 
   const { data: models } = useQuery({
     queryKey: ["models"],
     queryFn: modelApi.list,
-    enabled: !!user,
+    enabled: true,
   });
 
   const { data: solvers } = useQuery({
@@ -65,7 +65,7 @@ export default function Home() {
         </div>
         <Button onClick={() => setLocation("/solve")} className="gap-2">
           <Play className="h-4 w-4" />
-          新建求解
+          建模求解
         </Button>
       </div>
 
@@ -134,15 +134,15 @@ export default function Home() {
           </CardHeader>
           <CardContent className="space-y-2">
             <button
-              onClick={() => setLocation("/model")}
+              onClick={() => setLocation("/solve")}
               className="w-full flex items-center gap-3 p-3 rounded-lg hover:bg-accent/50 transition-colors text-left group"
             >
-              <div className="h-9 w-9 rounded-md bg-primary/10 flex items-center justify-center shrink-0">
-                <FileCode2 className="h-4 w-4 text-primary" />
+              <div className="h-9 w-9 rounded-md bg-blue-500/10 flex items-center justify-center shrink-0">
+                <Play className="h-4 w-4 text-blue-400" />
               </div>
               <div className="flex-1 min-w-0">
-                <p className="text-sm font-medium">创建新模型</p>
-                <p className="text-xs text-muted-foreground">定义优化问题的目标函数与约束</p>
+                <p className="text-sm font-medium">建模求解</p>
+                <p className="text-xs text-muted-foreground">选择求解器并提交优化任务</p>
               </div>
               <ArrowRight className="h-4 w-4 text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity" />
             </button>
@@ -157,20 +157,6 @@ export default function Home() {
               <div className="flex-1 min-w-0">
                 <p className="text-sm font-medium">经典示例</p>
                 <p className="text-xs text-muted-foreground">运输、背包、调度等经典OR问题</p>
-              </div>
-              <ArrowRight className="h-4 w-4 text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity" />
-            </button>
-
-            <button
-              onClick={() => setLocation("/solve")}
-              className="w-full flex items-center gap-3 p-3 rounded-lg hover:bg-accent/50 transition-colors text-left group"
-            >
-              <div className="h-9 w-9 rounded-md bg-blue-500/10 flex items-center justify-center shrink-0">
-                <Play className="h-4 w-4 text-blue-400" />
-              </div>
-              <div className="flex-1 min-w-0">
-                <p className="text-sm font-medium">提交求解</p>
-                <p className="text-xs text-muted-foreground">选择求解器并提交优化任务</p>
               </div>
               <ArrowRight className="h-4 w-4 text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity" />
             </button>

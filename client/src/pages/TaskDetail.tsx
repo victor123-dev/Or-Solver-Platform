@@ -1,6 +1,6 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useAuth } from "@/_core/hooks/useAuth";
-import { taskApi } from "@/lib/api";
+import { taskApi, aiModelingApi } from "@/lib/api";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -21,6 +21,8 @@ import {
   Hash,
   GitBranch,
   AlertTriangle,
+  Sparkles,
+  FileText,
 } from "lucide-react";
 
 const statusConfig: Record<string, { icon: any; color: string; bgColor: string; label: string }> = {
@@ -39,7 +41,7 @@ export default function TaskDetail() {
   const { data: task, isLoading, refetch } = useQuery({
     queryKey: ["task", taskId],
     queryFn: () => taskApi.get(taskId),
-    enabled: !!user && taskId > 0,
+    enabled: taskId > 0,
     refetchInterval: (data) => {
       if (data && (data.status === "queued" || data.status === "solving")) return 2000;
       return false;
@@ -47,6 +49,16 @@ export default function TaskDetail() {
   });
 
   const result = task?.result ? (() => { try { return JSON.parse(task.result); } catch { return null; } })() : null;
+  
+  // Parse model data to get variable information
+  const modelData = task?.model_data ? (() => { try { return JSON.parse(task.model_data); } catch { return null; } })() : null;
+  
+  // Parse input and output files
+  const inputFiles = task?.input_files ? (() => { try { return JSON.parse(task.input_files); } catch { return []; } })() : [];
+  const outputFiles = task?.output_files ? (() => { try { return JSON.parse(task.output_files); } catch { return []; } })() : [];
+  
+  const [businessAnalysis, setBusinessAnalysis] = useState<any>(null);
+  const [isAnalyzing, setIsAnalyzing] = useState(false);
 
   useEffect(() => {
     const interval = setInterval(() => {
@@ -54,6 +66,28 @@ export default function TaskDetail() {
     }, 2000);
     return () => clearInterval(interval);
   }, [refetch]);
+
+  const generateBusinessAnalysis = async () => {
+    if (!result || !task) return;
+    
+    setIsAnalyzing(true);
+    try {
+      const analysisData = {
+        objective_value: parseFloat(result.objective_value),
+        solve_time_ms: result.solve_time_ms,
+        problem_type: task.problem_type,
+        variables: result.variable_values || {},
+        business_description: task.business_description || undefined
+      };
+      
+      const analysis = await aiModelingApi.analyzeBusiness(analysisData);
+      setBusinessAnalysis(analysis);
+    } catch (error: any) {
+      toast.error("AI分析失败，请重试");
+    } finally {
+      setIsAnalyzing(false);
+    }
+  };
 
   function exportCSV() {
     if (!result?.variables) return;
@@ -228,7 +262,7 @@ export default function TaskDetail() {
         </div>
       )}
 
-      {result?.variables && Object.keys(result.variables).length > 0 && (
+      {task?.status === "completed" && (
         <Card className="glass-card border-border/50">
           <CardHeader className="pb-3">
             <CardTitle className="text-base font-semibold">变量取值</CardTitle>
@@ -243,19 +277,69 @@ export default function TaskDetail() {
                   <TableRow className="hover:bg-transparent">
                     <TableHead className="text-xs font-medium text-muted-foreground uppercase tracking-wider">变量名</TableHead>
                     <TableHead className="text-xs font-medium text-muted-foreground uppercase tracking-wider text-right">取值</TableHead>
+                    <TableHead className="text-xs font-medium text-muted-foreground uppercase tracking-wider">单位</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {Object.entries(result.variables)
-                    .sort(([a], [b]) => a.localeCompare(b))
-                    .map(([name, value]) => (
-                      <TableRow key={name}>
-                        <TableCell className="font-mono text-sm">{name}</TableCell>
-                        <TableCell className="font-mono text-sm text-right">
-                          {typeof value === "number" ? value.toFixed(6) : String(value)}
-                        </TableCell>
-                      </TableRow>
-                    ))}
+                  {(() => {
+                    const rows = [];
+                    
+                    // Get variable values from result
+                    const variableValues = result?.variable_values || {};
+                    
+                    // Get variable info from model data
+                    const modelVariables = modelData?.variables || [];
+                    const variableMap = new Map();
+                    modelVariables.forEach((v: any) => {
+                      variableMap.set(v.name, v);
+                    });
+                    
+                    // Combine values and info
+                    const allVariableNames = new Set([
+                      ...Object.keys(variableValues),
+                      ...modelVariables.map((v: any) => v.name)
+                    ]);
+                    
+                    if (allVariableNames.size > 0) {
+                      return Array.from(allVariableNames)
+                        .sort()
+                        .map(name => {
+                          const value = variableValues[name] ?? 0;
+                          const variableInfo = variableMap.get(name) || { name, description: "" };
+                          
+                          // Extract unit from description if available
+                          let unit = "";
+                          if (variableInfo.description) {
+                            const match = variableInfo.description.match(/（([^）]+)）$/);
+                            if (match) {
+                              unit = match[1];
+                            }
+                          }
+                          
+                          return { name, value, unit };
+                        })
+                        .map(({ name, value, unit }) => (
+                          <TableRow key={name}>
+                            <TableCell className="font-mono text-sm">{name}</TableCell>
+                            <TableCell className="font-mono text-sm text-right">
+                              {typeof value === "number" ? value.toFixed(6) : String(value)}
+                            </TableCell>
+                            <TableCell className="text-sm">
+                              {unit}
+                            </TableCell>
+                          </TableRow>
+                        ));
+                    } else {
+                      // Show empty state
+                      return (
+                        <TableRow>
+                          <TableCell colSpan={3} className="text-center text-muted-foreground py-4">
+                            无变量数据
+                          </TableCell>
+                        </TableRow>
+                      );
+                    }
+                  })()}
                 </TableBody>
               </Table>
             </div>
@@ -263,10 +347,149 @@ export default function TaskDetail() {
         </Card>
       )}
 
-      {result?.message && (
+
+
+      {task?.status === "completed" && (
         <Card className="glass-card border-border/50">
-          <CardContent className="p-4">
-            <p className="text-sm text-muted-foreground font-mono">{result.message}</p>
+          <CardHeader className="pb-3">
+            <CardTitle className="text-base font-semibold">AI业务分析报告</CardTitle>
+            <CardDescription className="text-xs">
+              基于求解结果的业务洞察和优化建议
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            {!businessAnalysis ? (
+              <div className="flex flex-col items-center justify-center py-8">
+                <p className="text-sm text-muted-foreground mb-4">
+                  点击下方按钮生成AI业务分析报告
+                </p>
+                <Button 
+                  onClick={generateBusinessAnalysis} 
+                  disabled={isAnalyzing}
+                  className="gap-2"
+                >
+                  {isAnalyzing ? (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      生成分析中...
+                    </>
+                  ) : (
+                    <>
+                      <Sparkles className="h-4 w-4" />
+                      生成AI业务分析报告
+                    </>
+                  )}
+                </Button>
+              </div>
+            ) : (
+              <div className="space-y-6">
+                <div>
+                  <h4 className="font-medium mb-2">📊 结果解读</h4>
+                  <p className="text-sm text-muted-foreground whitespace-pre-wrap">
+                    {businessAnalysis.business_report}
+                  </p>
+                </div>
+                
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  <div>
+                    <h4 className="font-medium mb-2">💡 关键洞察</h4>
+                    <ul className="text-sm text-muted-foreground space-y-1">
+                      {businessAnalysis.insights.map((insight: string, index: number) => (
+                        <li key={index} className="flex items-start gap-2">
+                          <span className="text-xs text-primary mt-0.5">•</span>
+                          {insight}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                  
+                  <div>
+                    <h4 className="font-medium mb-2">🚀 优化建议</h4>
+                    <ul className="text-sm text-muted-foreground space-y-1">
+                      {businessAnalysis.recommendations.map((recommendation: string, index: number) => (
+                        <li key={index} className="flex items-start gap-2">
+                          <span className="text-xs text-emerald-500 mt-0.5">•</span>
+                          {recommendation}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                  
+                  <div>
+                    <h4 className="font-medium mb-2">⚠️ 风险提示</h4>
+                    <ul className="text-sm text-muted-foreground space-y-1">
+                      {businessAnalysis.risks.map((risk: string, index: number) => (
+                        <li key={index} className="flex items-start gap-2">
+                          <span className="text-xs text-destructive mt-0.5">•</span>
+                          {risk}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                </div>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      )}
+
+      {/* File Management */}
+      {(inputFiles.length > 0 || outputFiles.length > 0) && (
+        <Card className="glass-card border-border/50">
+          <CardHeader className="pb-3">
+            <CardTitle className="text-base font-semibold">文件管理</CardTitle>
+            <CardDescription className="text-xs">
+              与任务相关的输入和输出文件
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            {inputFiles.length > 0 && (
+              <div>
+                <h4 className="font-medium mb-2 text-sm">输入文件</h4>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                  {inputFiles.map((file: any, index: number) => (
+                    <div key={index} className="flex items-center justify-between p-2 bg-accent/10 rounded-md">
+                      <div className="flex items-center gap-2">
+                        <FileText className="h-4 w-4 text-muted-foreground" />
+                        <span className="text-sm font-mono">{file.name}</span>
+                      </div>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => window.open(taskApi.download(taskId, file.name), '_blank')}
+                        className="h-6 w-6 p-0"
+                      >
+                        <Download className="h-3.5 w-3.5" />
+                      </Button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+            
+            {outputFiles.length > 0 && (
+              <div>
+                <h4 className="font-medium mb-2 text-sm">输出文件</h4>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                  {outputFiles.map((file: any, index: number) => (
+                    <div key={index} className="flex items-center justify-between p-2 bg-accent/10 rounded-md">
+                      <div className="flex items-center gap-2">
+                        <FileText className="h-4 w-4 text-muted-foreground" />
+                        <span className="text-sm font-mono">{file.name}</span>
+                      </div>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => window.open(taskApi.download(taskId, file.name), '_blank')}
+                        className="h-6 w-6 p-0"
+                      >
+                        <Download className="h-3.5 w-3.5" />
+                      </Button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </CardContent>
         </Card>
       )}

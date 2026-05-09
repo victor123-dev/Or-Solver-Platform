@@ -1,10 +1,14 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from routes import auth, solver, model, task, preset, aps
+from routes import auth, solver, model, task, preset, ai_modeling
 from database import init_db
 from models import Base
 import uvicorn
 import os
+from dotenv import load_dotenv
+
+# Load environment variables from .env file
+load_dotenv()
 
 app = FastAPI(title="Advanced Planning and Scheduling System", version="2.0.0")
 
@@ -21,7 +25,7 @@ app.include_router(solver.router, prefix="/api/solver", tags=["solver"])
 app.include_router(model.router, prefix="/api/model", tags=["model"])
 app.include_router(task.router, prefix="/api/task", tags=["task"])
 app.include_router(preset.router, prefix="/api/preset", tags=["preset"])
-app.include_router(aps.router, prefix="/api/aps", tags=["aps"])
+app.include_router(ai_modeling.router, prefix="/api/ai-modeling", tags=["ai-modeling"])
 
 @app.get("/")
 def read_root():

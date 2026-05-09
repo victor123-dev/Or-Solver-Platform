@@ -30,7 +30,7 @@ export default function TaskList() {
   const { data: tasks, isLoading, refetch } = useQuery({
     queryKey: ["tasks"],
     queryFn: taskApi.list,
-    enabled: !!user,
+    enabled: true,
     refetchInterval: 5000,
   });
 

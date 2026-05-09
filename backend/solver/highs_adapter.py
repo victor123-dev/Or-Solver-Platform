@@ -34,8 +34,14 @@ class HighsSolver:
         try:
             highs = self._load_highs()
 
-            json_data = json.loads(model_data)
-            lp_string = self._json_to_lp(json_data)
+            if input_format == "json":
+                json_data = json.loads(model_data)
+                lp_string = self._json_to_lp(json_data)
+            elif input_format in ["lp", "mps"]:
+                # For LP and MPS formats, use the model_data directly
+                lp_string = model_data
+            else:
+                raise ValueError(f"Unsupported input format: {input_format}")
 
             h = highs.Highs()
 
@@ -99,7 +105,7 @@ class HighsSolver:
             return SolveResult(
                 status=result_status,
                 objective_value=h.getObjectiveValue() if result_status in ["optimal", "time_limit"] else None,
-                variables=variables,
+                variable_values=variables,
                 solve_time_ms=solve_time_ms,
                 iterations=iterations,
                 nodes=nodes,
